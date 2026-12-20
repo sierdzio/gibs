@@ -119,16 +119,6 @@ void Parser::parse()
 
     if (_paths.projectFile.has_filename())
     {
-        if (not _paths.projectEntryPoint.has_filename())
-        {
-            Command link;
-            link.targetId = _project->id;
-            link.type = Syntax::Command::Executable;
-            link.append(_project->id.name());
-            link.finalize(_arguments, _paths);
-            _project->addCommand(link);
-        }
-
         parseProjectFile(_paths.projectFile, _project->id);
     }
 
@@ -232,13 +222,16 @@ void Parser::parseProjectFile(const std::filesystem::path &path, const TargetId 
 
     Log::debug("Reading project file:", path);
 
+    CppState state;
+    state.id = id;
+
     std::string line;
     // TODO: implement a custom file reading routine to read it character by character and
     // parse on the fly
     while (std::getline(file, line))
     {
         Log::verbose("Read:", path.filename(), ":", line);
-        parseProjectLine(std::move(line), id);
+        parseProjectLine(std::move(line), &state);
     }
 
     file.close();
@@ -480,8 +473,10 @@ bool Parser::linkExistingProjectSource(const TargetId &targetId,
     return true;
 }
 
-void Parser::parseProjectLine(std::string &&line, const TargetId &id)
+void Parser::parseProjectLine(std::string &&line, CppState *state)
 {
+    assert(state);
+
     if (line.size() == 0)
     {
         return;
@@ -544,8 +539,6 @@ void Parser::parseProjectLine(std::string &&line, const TargetId &id)
 
     command.finalize(_arguments, _paths);
 
-    CppState state;
-    state.id = id;
     if (command.type == Syntax::Command::Unknown)
     {
         return;
@@ -557,7 +550,7 @@ void Parser::parseProjectLine(std::string &&line, const TargetId &id)
         return;
     }
 
-    handleCommand(command, &state);
+    handleCommand(command, state);
 }
 
 void Parser::parseCppLine(std::string &&line, CppState *state)
@@ -872,7 +865,8 @@ void Parser::handleCommand(Command command, CppState *state)
 
         //if this is first Target command, and/ or it is issued in main.cpp, assume
         //it is naming the whole project and executable
-        if (not _projectIdAlreadySet and
+        if (command.type == Syntax::Command::Executable and
+            not _projectIdAlreadySet and
             (state->id == _project->id or _isParsingTestProject))
         {
             const auto name = command.executable().name;
@@ -880,7 +874,19 @@ void Parser::handleCommand(Command command, CppState *state)
                              "based on command path:", command.path());
             const auto &commandId =
                 _project->linkCommandIdFor(state->id, state->currentFile);
-            _project->commandRef(commandId).setExecutableName(name);
+            if (commandId != NullCommandId)
+            {
+                _project->commandRef(commandId).setExecutableName(name);
+            }
+            else
+            {
+                Command link;
+                link.targetId = state->id;
+                link.type = Syntax::Command::Executable;
+                link.append(name);
+                link.finalize(_arguments, _paths);
+                _project->addCommand(link);
+            }
             _projectIdAlreadySet = true;
         }
         else
@@ -907,8 +913,11 @@ void Parser::handleCommand(Command command, CppState *state)
                 command.finalize(_arguments, _paths);
 
                 // Link this library together with parent target
-                auto linkCommand = &_project->commandRef(command.parentId);
-                linkCommand->addLinkObject(command.object().name);
+                if (command.parentId != NullCommandId)
+                {
+                    auto linkCommand = &_project->commandRef(command.parentId);
+                    linkCommand->addLinkObject(command.object().name);
+                }
 
                 // Ensure subsequent files are registered for compilation under this
                 // library

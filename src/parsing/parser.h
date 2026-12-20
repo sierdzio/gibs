@@ -41,7 +41,7 @@ class Parser
     bool linkExistingProjectSource(const TargetId &targetId,
                                    const std::filesystem::path &sourcePath);
 
-    void parseProjectLine(std::string &&line, const TargetId &id);
+    void parseProjectLine(std::string &&line, CppState *state);
     void parseCppLine(std::string &&line, CppState *state);
 
     // TODO: move command instead of copying

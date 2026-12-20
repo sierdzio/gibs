@@ -198,6 +198,57 @@ TEST(parsing, ParserReportsInvalidProjectCommand)
     std::filesystem::remove_all(directory);
 }
 
+TEST(parsing, ParserKeepsLibraryTargetAcrossProjectLines)
+{
+    Log::setLogLevel(Log::Type::Silent);
+
+    const auto directory =
+        std::filesystem::temp_directory_path() / "gibs-library-project-file-test";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    const auto projectPath = directory / "main.gibs";
+    {
+        std::ofstream projectFile(projectPath);
+        projectFile << "library name sample type static\n";
+        projectFile << "source lib.cpp\n";
+        std::ofstream librarySource(directory / "lib.cpp");
+        librarySource << "int libraryFunction() { return 42; }\n";
+    }
+
+    auto processor = std::make_shared<Processor>();
+    processor->setDryRun(true);
+    auto project = std::make_shared<Project>(processor);
+    Parser parser(projectPath, false, {}, project);
+
+    ASSERT_EQ(parser.status(), AppError::NoError);
+    parser.parse();
+
+    const auto library = std::find_if(
+        project->commands.begin(), project->commands.end(),
+        [](const Command &command)
+        { return command.type == Syntax::Command::Library; });
+    ASSERT_NE(library, project->commands.end());
+
+    const auto source = std::find_if(
+        project->commands.begin(), project->commands.end(),
+        [&directory](const Command &command)
+        {
+            return command.type == Syntax::Command::Source &&
+                   command.object().sourcePath == directory / "lib.cpp";
+        });
+    ASSERT_NE(source, project->commands.end());
+    EXPECT_EQ(source->targetId, library->targetId);
+
+    const auto executable = std::find_if(
+        project->commands.begin(), project->commands.end(),
+        [](const Command &command)
+        { return command.type == Syntax::Command::Executable; });
+    EXPECT_EQ(executable, project->commands.end());
+
+    processor->waitForFinished();
+    std::filesystem::remove_all(directory);
+}
+
 TEST(parsing, ParserReportsInvalidProjectFileCommand)
 {
     Log::setLogLevel(Log::Type::Silent);
