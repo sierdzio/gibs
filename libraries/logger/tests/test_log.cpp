@@ -103,6 +103,37 @@ TEST(log, LogFileDuplication)
     EXPECT_TRUE(fs::remove(tempLogFile));
 }
 
+TEST(log, ProcessOutputDuplication)
+{
+    namespace fs = std::filesystem;
+    const auto tempLogFile =
+        fs::temp_directory_path() / "logger_process_output.log";
+
+    Log::setUseColorfulLogs(false);
+    Log::setLogFile(tempLogFile.string());
+
+    std::ostringstream capturedOutput;
+    auto *previousBuffer = std::cout.rdbuf(capturedOutput.rdbuf());
+
+    Log::writeProcessOutput("process stdout");
+    std::cout.rdbuf(previousBuffer);
+
+    Log::closeLogFile();
+
+    std::ifstream file(tempLogFile, std::ios::binary);
+    ASSERT_TRUE(file.is_open());
+
+    const std::string fileContents{
+        std::istreambuf_iterator<char>(file),
+        std::istreambuf_iterator<char>()
+    };
+    file.close();
+
+    EXPECT_EQ(capturedOutput.str(), "process stdout");
+    EXPECT_EQ(fileContents, "process stdout");
+    EXPECT_TRUE(fs::remove(tempLogFile));
+}
+
 TEST(log, LogFileInvalidPath)
 {
     namespace fs = std::filesystem;

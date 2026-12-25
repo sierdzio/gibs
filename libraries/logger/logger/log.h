@@ -48,6 +48,8 @@ bool usingColorfulLogs();
 
 void setLogFile(const std::string &path);
 void closeLogFile();
+void writeProcessOutput(const std::string &output);
+void writeProcessError(const std::string &output);
 
 namespace Private
 {

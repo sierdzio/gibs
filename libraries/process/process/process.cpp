@@ -212,13 +212,13 @@ void Process::performWorkNatively()
             {
                 if (index == 0)
                 {
-                    std::cout.write(buffer.data(), count);
-                    std::cout.flush();
+                    Log::writeProcessOutput(std::string(buffer.data(),
+                                                        static_cast<size_t>(count)));
                 }
                 else
                 {
-                    std::cerr.write(buffer.data(), count);
-                    std::cerr.flush();
+                    Log::writeProcessError(std::string(buffer.data(),
+                                                       static_cast<size_t>(count)));
                 }
             }
             else

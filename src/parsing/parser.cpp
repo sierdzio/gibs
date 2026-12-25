@@ -257,6 +257,8 @@ void Parser::parseCppFile(const std::filesystem::path &path, const TargetId &id)
         return;
     }
 
+    addIncludePath(absolutePath);
+
     std::ifstream file(absolutePath, std::iostream::in);
 
     if (not file.is_open())

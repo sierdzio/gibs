@@ -135,6 +135,54 @@ TEST(parsing, ParserResolvesProcessorHeaderProcessIncludePath)
               source->object().includePaths.end());
 }
 
+TEST(parsing, ParserAddsParsedHeaderDirectoriesToCompileCommands)
+{
+    Log::setLogLevel(Log::Type::Silent);
+
+    const auto directory =
+        std::filesystem::temp_directory_path() / "gibs-header-directory-test";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory / "src/nested");
+
+    {
+        std::ofstream projectFile(directory / "main.gibs");
+        projectFile << "source src/main.cpp\n";
+    }
+    {
+        std::ofstream sourceFile(directory / "src/main.cpp");
+        sourceFile << "#include \"nested/api.h\"\n";
+        sourceFile << "int main() { return 0; }\n";
+    }
+    {
+        std::ofstream headerFile(directory / "src/nested/api.h");
+        headerFile << "#pragma once\n";
+    }
+
+    auto processor = std::make_shared<Processor>();
+    processor->setDryRun(true);
+    auto project = std::make_shared<Project>(processor);
+
+    Parser parser(directory / "main.gibs", false, {}, project);
+    ASSERT_EQ(parser.status(), AppError::NoError);
+    parser.parse();
+
+    const auto source = std::find_if(
+        project->commands.begin(), project->commands.end(),
+        [](const Command &command)
+        {
+            return command.type == Syntax::Command::Source &&
+                   command.object().sourcePath.filename() == "main.cpp";
+        });
+    ASSERT_NE(source, project->commands.end());
+    EXPECT_NE(std::find(source->object().includePaths.begin(),
+                        source->object().includePaths.end(),
+                        (directory / "src/nested").lexically_normal().string()),
+              source->object().includePaths.end());
+
+    processor->waitForFinished();
+    std::filesystem::remove_all(directory);
+}
+
 TEST(parsing, ParserSchedulesToolCommand)
 {
     Log::setLogLevel(Log::Type::Silent);

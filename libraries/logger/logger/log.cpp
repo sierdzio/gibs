@@ -213,6 +213,38 @@ void Log::closeLogFile()
     }
 }
 
+void Log::writeProcessOutput(const std::string &output)
+{
+#ifdef SYNCHRONISE_LOG_MESSAGES
+    std::lock_guard<std::mutex> guard(Private::PrintMutex);
+#endif
+
+    std::cout << output;
+    std::cout.flush();
+
+    if (Private::isFileLoggingEnabled())
+    {
+        Private::logFileStream() << output;
+        Private::logFileStream().flush();
+    }
+}
+
+void Log::writeProcessError(const std::string &output)
+{
+#ifdef SYNCHRONISE_LOG_MESSAGES
+    std::lock_guard<std::mutex> guard(Private::PrintMutex);
+#endif
+
+    std::cerr << output;
+    std::cerr.flush();
+
+    if (Private::isFileLoggingEnabled())
+    {
+        Private::logFileStream() << output;
+        Private::logFileStream().flush();
+    }
+}
+
 bool Log::Private::isFileLoggingEnabled()
 {
     return LogFileStream.is_open();
