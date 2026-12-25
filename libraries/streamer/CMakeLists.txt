@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16.0 FATAL_ERROR)
 
-project(streamer VERSION 0.3.0
+project(streamer VERSION 0.4.0
         DESCRIPTION "streamer library"
         LANGUAGES CXX)
 
