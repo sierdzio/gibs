@@ -27,6 +27,17 @@
 namespace
 {
 constexpr auto Dot = ".";
+
+bool isWindowsOnlyHeader(const std::filesystem::path &path)
+{
+#if defined(_WIN32)
+    (void)path;
+    return false;
+#else
+    const auto stem = path.stem().string();
+    return stem.ends_with("_win") || stem.ends_with("_win32");
+#endif
+}
 }
 
 Parser::Parser(const std::filesystem::path &inputPath, const bool isQuickMode,
@@ -339,6 +350,12 @@ void Parser::parseCppFile(const std::filesystem::path &path, const TargetId &id)
     }
     else if (type == Syntax::FileType::H)
     {
+        if (isWindowsOnlyHeader(absolutePath))
+        {
+            Log::verbose("Skipping Windows-only header:", absolutePath);
+            return;
+        }
+
         Log::debug("Looking for a source file accompanying this header:",
                    absolutePath.filename());
         // TODO: handle case where source file is in a different directory... maybe cache

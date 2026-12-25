@@ -183,6 +183,59 @@ TEST(parsing, ParserAddsParsedHeaderDirectoriesToCompileCommands)
     std::filesystem::remove_all(directory);
 }
 
+TEST(parsing, ParserDoesNotInferWindowsOnlySourceOnUnix)
+{
+#ifdef _WIN32
+    GTEST_SKIP() << "Windows-only source inference is allowed on Windows";
+#else
+    Log::setLogLevel(Log::Type::Silent);
+
+    const auto directory =
+        std::filesystem::temp_directory_path() / "gibs-windows-header-test";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+
+    {
+        std::ofstream projectFile(directory / "main.gibs");
+        projectFile << "include .\n";
+    }
+    {
+        std::ofstream sourceFile(directory / "main.cpp");
+        sourceFile << "#include \"time_zone_name_win.h\"\n";
+        sourceFile << "int main() { return 0; }\n";
+    }
+    {
+        std::ofstream headerFile(directory / "time_zone_name_win.h");
+        headerFile << "#pragma once\n";
+    }
+    {
+        std::ofstream implementationFile(directory / "time_zone_name_win.cc");
+        implementationFile << "#include \"time_zone_name_win.h\"\n";
+        implementationFile << "#include <windows.h>\n";
+    }
+
+    auto processor = std::make_shared<Processor>();
+    processor->setDryRun(true);
+    auto project = std::make_shared<Project>(processor);
+
+    Parser parser(directory / "main.gibs", false, {}, project);
+    ASSERT_EQ(parser.status(), AppError::NoError);
+    parser.parse();
+
+    const bool inferredWindowsSource = std::any_of(
+        project->commands.begin(), project->commands.end(),
+        [](const Command &command)
+        {
+            return command.type == Syntax::Command::Source &&
+                   command.object().sourcePath.filename() == "time_zone_name_win.cc";
+        });
+    EXPECT_FALSE(inferredWindowsSource);
+
+    processor->waitForFinished();
+    std::filesystem::remove_all(directory);
+#endif
+}
+
 TEST(parsing, ParserSchedulesToolCommand)
 {
     Log::setLogLevel(Log::Type::Silent);
