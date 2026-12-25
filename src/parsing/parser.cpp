@@ -325,7 +325,7 @@ void Parser::parseCppFile(const std::filesystem::path &path, const TargetId &id)
             _paths.workingDirectory.lexically_normal().string());
         for (const auto &includePath : _paths.includePaths)
         {
-            compile.objectReference().includePaths.emplace_back(
+            compile.objectReference().inferredIncludePaths.emplace_back(
                 (_paths.workingDirectory / includePath).lexically_normal().string());
         }
         compile.objectReference().defines = linkCommand->object().defines;

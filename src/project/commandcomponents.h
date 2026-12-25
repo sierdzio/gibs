@@ -37,6 +37,7 @@ struct ObjectComponent : public Component
     std::filesystem::path sourcePath;
     std::string name;
     StringList includePaths;
+    StringList inferredIncludePaths;
     StringList defines;
 };
 

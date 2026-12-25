@@ -28,6 +28,7 @@ TEST(processing, CompilerCommands)
     command.finalize({}, DefaultPaths);
 
     command.objectReference().includePaths = {"include"};
+    command.objectReference().inferredIncludePaths = {"inferred-include"};
 
     Compiler tool(command, CompilerSet::fromName("gcc"));
     const auto &commands = tool.commands();
@@ -38,6 +39,15 @@ TEST(processing, CompilerCommands)
                           "-I") != commands[0].arguments.end());
     EXPECT_TRUE(std::find(commands[0].arguments.begin(), commands[0].arguments.end(),
                           "include") != commands[0].arguments.end());
+#if defined(_WIN32)
+    EXPECT_TRUE(std::find(commands[0].arguments.begin(), commands[0].arguments.end(),
+                          "/I") != commands[0].arguments.end());
+#else
+    EXPECT_TRUE(std::find(commands[0].arguments.begin(), commands[0].arguments.end(),
+                          "-idirafter") != commands[0].arguments.end());
+#endif
+    EXPECT_TRUE(std::find(commands[0].arguments.begin(), commands[0].arguments.end(),
+                          "inferred-include") != commands[0].arguments.end());
     EXPECT_TRUE(std::find(commands[0].arguments.begin(), commands[0].arguments.end(),
                           "-o") != commands[0].arguments.end());
     EXPECT_TRUE(

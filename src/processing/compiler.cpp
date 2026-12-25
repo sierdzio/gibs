@@ -42,6 +42,21 @@ bool Compiler::setup(const Command &command)
         commandData.arguments.emplace_back(current);
     }
 
+    for (const auto &current : std::as_const(command.object().inferredIncludePaths))
+    {
+        if (current.empty())
+        {
+            continue;
+        }
+
+#if defined(_WIN32)
+        commandData.arguments.emplace_back("/I");
+#else
+        commandData.arguments.emplace_back("-idirafter");
+#endif
+        commandData.arguments.emplace_back(current);
+    }
+
     for (const auto &current : std::as_const(command.object().defines))
     {
         if (current.empty())

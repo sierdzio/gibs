@@ -88,7 +88,7 @@ TEST(parsing, ParserReadsFinalProjectCommandToken)
         if (command.type == Syntax::Command::Source)
         {
             sourceCommandFound = true;
-            for (const auto &includePath : command.object().includePaths)
+            for (const auto &includePath : command.object().inferredIncludePaths)
             {
                 loggerIncludePathFound |= includePath.ends_with("libraries/logger");
             }
@@ -125,14 +125,14 @@ TEST(parsing, ParserResolvesProcessorHeaderProcessIncludePath)
                    command.object().sourcePath.filename() == "processor.cpp";
         });
     ASSERT_NE(source, project->commands.end());
-    EXPECT_NE(std::find(source->object().includePaths.begin(),
-                        source->object().includePaths.end(),
+    EXPECT_NE(std::find(source->object().inferredIncludePaths.begin(),
+                        source->object().inferredIncludePaths.end(),
                         (projectRoot / "libraries/process").string()),
-              source->object().includePaths.end());
-    EXPECT_NE(std::find(source->object().includePaths.begin(),
-                        source->object().includePaths.end(),
+              source->object().inferredIncludePaths.end());
+    EXPECT_NE(std::find(source->object().inferredIncludePaths.begin(),
+                        source->object().inferredIncludePaths.end(),
                         (projectRoot / "libraries/streamer").string()),
-              source->object().includePaths.end());
+              source->object().inferredIncludePaths.end());
 }
 
 TEST(parsing, ParserAddsParsedHeaderDirectoriesToCompileCommands)
@@ -174,10 +174,10 @@ TEST(parsing, ParserAddsParsedHeaderDirectoriesToCompileCommands)
                    command.object().sourcePath.filename() == "main.cpp";
         });
     ASSERT_NE(source, project->commands.end());
-    EXPECT_NE(std::find(source->object().includePaths.begin(),
-                        source->object().includePaths.end(),
+    EXPECT_NE(std::find(source->object().inferredIncludePaths.begin(),
+                        source->object().inferredIncludePaths.end(),
                         (directory / "src/nested").lexically_normal().string()),
-              source->object().includePaths.end());
+              source->object().inferredIncludePaths.end());
 
     processor->waitForFinished();
     std::filesystem::remove_all(directory);
