@@ -655,6 +655,22 @@ void Parser::parseCppLine(std::string &&line, CppState *state)
                                .string();
                 }
             }
+            else if (command.type == Syntax::Command::Include && isCppInclude &&
+                     !state->currentFile.empty())
+            {
+                const auto includePath = Tools::prepareIncludePath(word);
+                const auto currentFilePath =
+                    (state->currentFile.parent_path() / includePath).lexically_normal();
+
+                if (std::filesystem::exists(currentFilePath))
+                {
+                    word = currentFilePath.string();
+                }
+                else
+                {
+                    word = absoluteCommandModifierPath(command, includePath);
+                }
+            }
             else
             {
                 word = absoluteCommandModifierPath(command, std::move(word));
