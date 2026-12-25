@@ -392,7 +392,11 @@ TEST(parsing, ParserKeepsExecutableTargetAcrossProjectLines)
         });
     ASSERT_NE(executableSource, project->commands.end());
     EXPECT_EQ(executableSource->targetId, executable->targetId);
-    EXPECT_EQ(executable->parentId, library->id());
+    EXPECT_EQ(executable->parentId, NullCommandId);
+    EXPECT_NE(std::find(executable->executable().libraries.begin(),
+                        executable->executable().libraries.end(),
+                        library->object().name),
+              executable->executable().libraries.end());
 
     processor->waitForFinished();
     std::filesystem::remove_all(directory);
