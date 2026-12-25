@@ -3,6 +3,7 @@
 
 #include <logger/log.h>
 
+#include <filesystem>
 #include <utility>
 
 Compiler::Compiler(const Command &command, const CompilerSet &compilerSet)
@@ -29,7 +30,30 @@ bool Compiler::setup(const Command &command)
 
     // TODO: add C++ version standard argument based on implementation in compiler
     // set. Also, make it modifyable by gibs command line arguments
-    commandData.arguments.emplace_back("-std=c++23");
+    const auto sourcePath = command.object().sourcePath;
+    const auto extension = sourcePath.empty()
+                               ? std::filesystem::path(command.object().source).extension()
+                               : sourcePath.extension();
+    if (extension == ".c")
+    {
+        commandData.arguments.emplace_back("-x");
+        commandData.arguments.emplace_back("c");
+        commandData.arguments.emplace_back("-std=gnu11");
+    }
+    else if (extension == ".S")
+    {
+        commandData.arguments.emplace_back("-x");
+        commandData.arguments.emplace_back("assembler-with-cpp");
+    }
+    else if (extension == ".s")
+    {
+        commandData.arguments.emplace_back("-x");
+        commandData.arguments.emplace_back("assembler");
+    }
+    else
+    {
+        commandData.arguments.emplace_back("-std=c++23");
+    }
 
     for (const auto &current : std::as_const(command.object().includePaths))
     {

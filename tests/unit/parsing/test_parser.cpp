@@ -9,6 +9,48 @@
 #include <processing/processor.h>
 #include <project/project.h>
 
+TEST(parsing, ParserAppliesDefineToLibrarySources)
+{
+    Log::setLogLevel(Log::Type::Silent);
+
+    const auto directory =
+        std::filesystem::temp_directory_path() / "gibs-define-project-file-test";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    const auto projectPath = directory / "main.gibs";
+    {
+        std::ofstream projectFile(projectPath);
+        projectFile << "library name sample type static\n";
+        projectFile << "define ZLIB_BUILD\n";
+        projectFile << "source lib.c\n";
+        std::ofstream source(directory / "lib.c");
+        source << "int libraryFunction() { return 42; }\n";
+    }
+
+    auto processor = std::make_shared<Processor>();
+    processor->setDryRun(true);
+    auto project = std::make_shared<Project>(processor);
+    Parser parser(projectPath, false, {}, project);
+
+    ASSERT_EQ(parser.status(), AppError::NoError);
+    parser.parse();
+
+    const auto source = std::find_if(
+        project->commands.begin(), project->commands.end(),
+        [](const Command &command)
+        {
+            return command.type == Syntax::Command::Source &&
+                   command.object().sourcePath.filename() == "lib.c";
+        });
+    ASSERT_NE(source, project->commands.end());
+    EXPECT_NE(std::find(source->object().defines.begin(),
+                        source->object().defines.end(), "ZLIB_BUILD"),
+              source->object().defines.end());
+
+    processor->waitForFinished();
+    std::filesystem::remove_all(directory);
+}
+
 TEST(parsing, ParserInheritsFeatureDefinesToCompileCommands)
 {
     Log::setLogLevel(Log::Type::Silent);
@@ -294,6 +336,63 @@ TEST(parsing, ParserReportsInvalidProjectCommand)
     parser.parse();
 
     EXPECT_EQ(parser.status(), AppError::InvalidProjectCommand);
+
+    processor->waitForFinished();
+    std::filesystem::remove_all(directory);
+}
+
+TEST(parsing, ParserKeepsExecutableTargetAcrossProjectLines)
+{
+    Log::setLogLevel(Log::Type::Silent);
+
+    const auto directory =
+        std::filesystem::temp_directory_path() / "gibs-executable-project-file-test";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    const auto projectPath = directory / "main.gibs";
+    {
+        std::ofstream projectFile(projectPath);
+        projectFile << "library name sample type static\n";
+        projectFile << "source lib.cpp\n";
+        projectFile << "executable demo\n";
+        projectFile << "source main.cpp\n";
+        std::ofstream librarySource(directory / "lib.cpp");
+        librarySource << "int libraryFunction() { return 42; }\n";
+        std::ofstream executableSource(directory / "main.cpp");
+        executableSource << "int main() { return 0; }\n";
+    }
+
+    auto processor = std::make_shared<Processor>();
+    processor->setDryRun(true);
+    auto project = std::make_shared<Project>(processor);
+    Parser parser(projectPath, false, {}, project);
+
+    ASSERT_EQ(parser.status(), AppError::NoError);
+    parser.parse();
+
+    const auto library = std::find_if(
+        project->commands.begin(), project->commands.end(),
+        [](const Command &command)
+        { return command.type == Syntax::Command::Library; });
+    ASSERT_NE(library, project->commands.end());
+
+    const auto executable = std::find_if(
+        project->commands.begin(), project->commands.end(),
+        [](const Command &command)
+        { return command.type == Syntax::Command::Executable &&
+                 command.executable().name == "demo"; });
+    ASSERT_NE(executable, project->commands.end());
+
+    const auto executableSource = std::find_if(
+        project->commands.begin(), project->commands.end(),
+        [&directory](const Command &command)
+        {
+            return command.type == Syntax::Command::Source &&
+                   command.object().sourcePath == directory / "main.cpp";
+        });
+    ASSERT_NE(executableSource, project->commands.end());
+    EXPECT_EQ(executableSource->targetId, executable->targetId);
+    EXPECT_EQ(executable->parentId, library->id());
 
     processor->waitForFinished();
     std::filesystem::remove_all(directory);

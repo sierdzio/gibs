@@ -52,6 +52,7 @@ struct IncludeComponent : public Component
     std::string path; // TODO: or maybe std::filesystem::path?
     // TODO: add -L and -l flags support
     bool isLibrary = false;
+    StringList libraryFlags;
 };
 
 struct ToolComponent : public Component

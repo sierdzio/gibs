@@ -153,11 +153,11 @@ bool Command::canBeProcessed() const
     case Syntax::Command::Configure:
     case Syntax::Command::Replace:
     case Syntax::Command::Tests:
+    case Syntax::Command::Define:
         return true;
     case Syntax::Command::Include:
     case Syntax::Command::Feature:
     case Syntax::Command::Subproject:
-    case Syntax::Command::Define:
     case Syntax::Command::Invalid:
     case Syntax::Command::Unknown:
         return false;
@@ -260,6 +260,18 @@ void Command::finalize(const ArgumentsList &arguments, const Paths &paths)
             }
             else if (type == Syntax::Command::Include)
             {
+                if (current.starts_with("-l") || current.starts_with("-L"))
+                {
+                    _include.isLibrary = true;
+                    _include.path = current;
+                    _include.libraryFlags.emplace_back(current);
+                    if (not _modifiers.empty())
+                    {
+                        _modifiers.back() = current;
+                    }
+                    previous.clear();
+                    continue;
+                }
                 const auto currentPath =
                     std::filesystem::path(Tools::prepareIncludePath(current));
                 const auto path = paths.absolutePath(currentPath);

@@ -20,6 +20,25 @@ const Paths DefaultPaths = {std::filesystem::current_path(),
                             {}};
 } // namespace
 
+TEST(processing, CompilerCommandsForCSource)
+{
+    Command command;
+    EXPECT_TRUE(command.append("source"));
+    EXPECT_TRUE(command.append("main.c"));
+    command.finalize({}, DefaultPaths);
+
+    Compiler compiler(command, CompilerSet::fromName("gcc"));
+    const auto &commands = compiler.commands();
+
+    ASSERT_EQ(commands.size(), 1u);
+    EXPECT_NE(std::find(commands[0].arguments.begin(), commands[0].arguments.end(),
+                        "-x"),
+              commands[0].arguments.end());
+    EXPECT_NE(std::find(commands[0].arguments.begin(), commands[0].arguments.end(),
+                        "c"),
+              commands[0].arguments.end());
+}
+
 TEST(processing, CompilerCommands)
 {
     Command command;

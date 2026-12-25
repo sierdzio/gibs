@@ -76,14 +76,15 @@ Parser::Parser(const std::filesystem::path &inputPath, const bool isQuickMode,
             _paths.projectFile = dir;
             _paths.projectEntryPoint.clear();
         }
-        else if (type == Syntax::FileType::Cpp)
+        else if (type == Syntax::FileType::Cpp || type == Syntax::FileType::C ||
+                 type == Syntax::FileType::Assembly)
         {
             _paths.projectEntryPoint = dir;
         }
         else
         {
             Log::error(
-                "Input file type is incorrect: neither .gibs, nor a C++ source file:",
+                "Input file type is incorrect: neither .gibs, nor a C/C++ source file:",
                 input, "Extension is:", input.extension());
             _status = AppError::IncorrectInputFileType;
             return;
@@ -255,7 +256,7 @@ void Parser::parseCppFile(const std::filesystem::path &path, const TargetId &id)
 
     if (Tools::contains(_compiledFiles, absolutePath.string()))
     {
-        if (_isParsingTestProject && fileType(absolutePath) == Syntax::FileType::H)
+        if (fileType(absolutePath) == Syntax::FileType::H)
         {
             if (const auto source = findCppFile(absolutePath.string());
                 source.has_value())
@@ -263,6 +264,10 @@ void Parser::parseCppFile(const std::filesystem::path &path, const TargetId &id)
                 linkExistingProjectSource(
                     id, (workingDirectory() / source.value()).lexically_normal());
             }
+        }
+        else
+        {
+            linkExistingProjectSource(id, absolutePath);
         }
         Log::verbose("Skipping, already parsed:", absolutePath);
         return;
@@ -304,7 +309,8 @@ void Parser::parseCppFile(const std::filesystem::path &path, const TargetId &id)
 
     const auto type = fileType(absolutePath);
 
-    if (type == Syntax::FileType::Cpp)
+    if (type == Syntax::FileType::Cpp || type == Syntax::FileType::C ||
+        type == Syntax::FileType::Assembly)
     {
         // Prepare link command if not already present:
         auto linkId = _project->linkCommandIdFor(state.id, state.currentFile);
@@ -441,6 +447,10 @@ bool Parser::linkExistingProjectSource(const TargetId &targetId,
         return false;
     }
     auto &testTarget = _project->commandRef(targetLinkId);
+    if (testTarget.type == Syntax::Command::Library)
+    {
+        return true;
+    }
     const auto addUniqueLink = [&testTarget](const std::string &path)
     {
         const auto &executable = testTarget.executable();
@@ -658,6 +668,12 @@ void Parser::parseCppLine(std::string &&line, CppState *state)
             // TODO: c++20 modules
         )
         {
+            if (command.type == Syntax::Command::Include &&
+                (word.starts_with("-l") || word.starts_with("-L")))
+            {
+                command.append(word);
+                return Action::Continue;
+            }
             if (command.type == Syntax::Command::Include && !isCppInclude &&
                 !state->currentFile.empty())
             {
@@ -945,11 +961,20 @@ void Parser::handleCommand(Command command, CppState *state)
                     std::filesystem::relative(command.targetId.name(), root()).string());
                 command.finalize(_arguments, _paths);
 
-                // Link this library together with parent target
+                // Link a library to an executable target without making the library a
+                // child of that executable. This keeps scheduling acyclic.
                 if (command.parentId != NullCommandId)
                 {
-                    auto linkCommand = &_project->commandRef(command.parentId);
-                    linkCommand->addLinkObject(command.object().name);
+                    auto &linkCommand = _project->commandRef(command.parentId);
+                    if (linkCommand.type == Syntax::Command::Executable)
+                    {
+                        linkCommand.addLinkObject(command.object().name);
+                        command.parentId = NullCommandId;
+                    }
+                    else
+                    {
+                        command.parentId = NullCommandId;
+                    }
                 }
 
                 // Ensure subsequent files are registered for compilation under this
@@ -959,9 +984,30 @@ void Parser::handleCommand(Command command, CppState *state)
             }
             else
             {
-                // TODO
-                Log::verbose("TODO: Preparing executable target:",
-                             command.executable().name);
+                Log::verbose("Preparing executable target:", command.executable().name);
+                auto executableName = command.executable().name;
+                TargetId executableId(std::move(executableName),
+                                      TargetId::Type::Executable);
+                executableId.setRootDirectory(
+                    _paths.absolutePath(command.executable().name));
+                state->id = executableId;
+                command.targetId = executableId;
+                for (const auto &library : _project->commands)
+                {
+                    if (library.type == Syntax::Command::Library)
+                    {
+                        command.addLinkObject(library.object().name);
+                        for (const auto &define : library.object().defines)
+                        {
+                            if (std::find(command.object().defines.begin(),
+                                          command.object().defines.end(),
+                                          define) == command.object().defines.end())
+                            {
+                                command.objectReference().defines.emplace_back(define);
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -969,12 +1015,44 @@ void Parser::handleCommand(Command command, CppState *state)
     {
         hasPath = true;
 
+        if (command.include().isLibrary &&
+            not command.include().libraryFlags.empty())
+        {
+            const auto linkId =
+                _project->linkCommandIdFor(state->id, state->currentFile);
+            if (linkId != NullCommandId)
+            {
+                auto &linkCommand = _project->commandRef(linkId);
+                if (linkCommand.type == Syntax::Command::Executable)
+                {
+                    for (const auto &flag : command.include().libraryFlags)
+                    {
+                        linkCommand.addLinkObject(flag);
+                    }
+                }
+            }
+        }
+
         if (const auto &path = command.path(); not path.empty())
         {
             if (state->currentFile.extension() == Syntax::Extension::ProjectFile)
             {
                 addIncludePath(path);
             }
+        }
+    }
+    else if (command.type == Syntax::Command::Define)
+    {
+        const auto parentId =
+            _project->linkCommandIdFor(state->id, state->currentFile);
+        if (parentId != NullCommandId)
+        {
+            auto &parent = _project->commandRef(parentId);
+            parent.objectReference().defines.emplace_back(command.value());
+        }
+        else
+        {
+            Log::warning("Could not apply define to target:", command.value());
         }
     }
     else if (command.type == Syntax::Command::Feature or
@@ -1145,6 +1223,15 @@ Syntax::FileType Parser::fileType(const std::filesystem::path &path) const
     {
         return Syntax::FileType::Cpp;
     }
+    else if (extension == Syntax::Extension::CFile)
+    {
+        return Syntax::FileType::C;
+    }
+    else if (extension == Syntax::Extension::AssemblyFile1 or
+             extension == Syntax::Extension::AssemblyFile2)
+    {
+        return Syntax::FileType::Assembly;
+    }
     else if (extension == Syntax::Extension::HeaderFile1 or
              extension == Syntax::Extension::HeaderFile2 or
              extension == Syntax::Extension::HeaderFile3)
@@ -1267,6 +1354,15 @@ std::optional<std::filesystem::path> Parser::findCppFile(const std::string &name
                 {
                     Log::verbose("Found!", option.value());
                     return option;
+                }
+                else
+                {
+                    path.replace_extension(Syntax::Extension::CFile);
+                    if (auto option = findFile(path.string()); option.has_value())
+                    {
+                        Log::verbose("Found C!", option.value());
+                        return option;
+                    }
                 }
             }
         }
