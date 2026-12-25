@@ -257,8 +257,6 @@ void Parser::parseCppFile(const std::filesystem::path &path, const TargetId &id)
         return;
     }
 
-    addIncludePath(absolutePath);
-
     std::ifstream file(absolutePath, std::iostream::in);
 
     if (not file.is_open())
@@ -938,7 +936,10 @@ void Parser::handleCommand(Command command, CppState *state)
 
         if (const auto &path = command.path(); not path.empty())
         {
-            addIncludePath(path);
+            if (state->currentFile.extension() == Syntax::Extension::ProjectFile)
+            {
+                addIncludePath(path);
+            }
         }
     }
     else if (command.type == Syntax::Command::Feature or
@@ -1104,7 +1105,8 @@ Syntax::FileType Parser::fileType(const std::filesystem::path &path) const
         return Syntax::FileType::Project;
     }
     else if (extension == Syntax::Extension::CppFile1 or
-             extension == Syntax::Extension::CppFile2)
+             extension == Syntax::Extension::CppFile2 or
+             extension == Syntax::Extension::CppFile3)
     {
         return Syntax::FileType::Cpp;
     }
@@ -1221,6 +1223,16 @@ std::optional<std::filesystem::path> Parser::findCppFile(const std::string &name
             {
                 Log::verbose("Found!", option.value());
                 return option;
+            }
+            else
+            {
+                path.replace_extension(Syntax::Extension::CppFile3);
+
+                if (auto option = findFile(path.string()); option.has_value())
+                {
+                    Log::verbose("Found!", option.value());
+                    return option;
+                }
             }
         }
 

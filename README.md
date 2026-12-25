@@ -190,7 +190,7 @@ other command
 
 #### Specific source files
 
-You can specify an extra source file to compile like this:
+You can specify an extra `.cpp`, `.cc`, or `.cxx` source file to compile like this:
 
 ```c++
 //i source my_source_file.cpp

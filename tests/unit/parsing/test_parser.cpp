@@ -249,6 +249,44 @@ TEST(parsing, ParserKeepsLibraryTargetAcrossProjectLines)
     std::filesystem::remove_all(directory);
 }
 
+TEST(parsing, ParserRecognizesCcSourceFiles)
+{
+    Log::setLogLevel(Log::Type::Silent);
+
+    const auto directory =
+        std::filesystem::temp_directory_path() / "gibs-cc-project-file-test";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+    const auto projectPath = directory / "main.gibs";
+    {
+        std::ofstream projectFile(projectPath);
+        projectFile << "library name sample type static\n";
+        projectFile << "source lib.cc\n";
+        std::ofstream librarySource(directory / "lib.cc");
+        librarySource << "int libraryFunction() { return 42; }\n";
+    }
+
+    auto processor = std::make_shared<Processor>();
+    processor->setDryRun(true);
+    auto project = std::make_shared<Project>(processor);
+    Parser parser(projectPath, false, {}, project);
+
+    ASSERT_EQ(parser.status(), AppError::NoError);
+    parser.parse();
+
+    const auto source = std::find_if(
+        project->commands.begin(), project->commands.end(),
+        [&directory](const Command &command)
+        {
+            return command.type == Syntax::Command::Source &&
+                   command.object().sourcePath == directory / "lib.cc";
+        });
+    ASSERT_NE(source, project->commands.end());
+
+    processor->waitForFinished();
+    std::filesystem::remove_all(directory);
+}
+
 TEST(parsing, ParserReportsInvalidProjectFileCommand)
 {
     Log::setLogLevel(Log::Type::Silent);

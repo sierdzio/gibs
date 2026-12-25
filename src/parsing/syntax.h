@@ -39,6 +39,7 @@ namespace Extension
 constexpr std::string_view ProjectFile = ".gibs";
 constexpr std::string_view CppFile1 = ".cpp";
 constexpr std::string_view CppFile2 = ".cxx";
+constexpr std::string_view CppFile3 = ".cc";
 constexpr std::string_view HeaderFile1 = ".h";
 constexpr std::string_view HeaderFile2 = ".hpp";
 constexpr std::string_view HeaderFile3 = ".hxx";
